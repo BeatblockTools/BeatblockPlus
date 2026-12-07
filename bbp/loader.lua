@@ -45,8 +45,8 @@ local function mergeLangFiles(originalLoc, modLoc)
 end
 
 local function getModConfigRenderer(mod)
-	if mod._configRenderer == false then
-		return nil
+	if mod._configRenderer ~= nil then
+		return mod._configRenderer or nil -- false means no/broken renderer
 	end
 
 	local path = mod.path .. "/config.lua"
