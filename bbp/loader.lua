@@ -1,30 +1,15 @@
 local loader = {}
 
-local function setModChunkEnvironment(chunk, mod, setDeprecated)
+local function setModChunkEnvironment(chunk, mod)
 	local env = setmetatable({}, {
 		__index = function(t, k)
 			if k == "mod" then
 				return mod
 			end
 
-			-- TODO: remove this later due to deprecation
-			-- all of this information is accessible through 'mod'
-			if setDeprecated then
-				if k == "modId" then
-					log("The mod " .. mod.id ..
-						      " is using the deprecated 'modId' variable which will be removed in a future version. You should use 'mod.id' instead!", "BBP")
-					return mod.id
-				end
-				if k == "modPath" then
-					log("The mod " .. mod.id ..
-						      " is using the deprecated 'modPath' variable which will be removed in a future version. You should use 'mod.path' instead!", "BBP")
-					return mod.path
-				end
-				if k == "modData" then
-					log("The mod " .. mod.id ..
-						      " is using the deprecated 'modData' variable which will be removed in a future version. You should use 'mod' instead!", "BBP")
-					return mod
-				end
+			if k == "mods" then
+				log("The mod " .. mod.id .. " is using the deprecated global 'mods' table. Use 'bbp.mods' instead!", "BBP")
+				return _G.mods
 			end
 
 			return _G[k]
@@ -57,14 +42,14 @@ local function getModConfigRenderer(mod)
 
 	local chunk, errormsg = love.filesystem.load(path)
 	if errormsg then
-		log("Error while loading the config renderer of " .. mod.name .. ". " .. errormsg,"BBP")
+		log("Error while loading the config renderer of " .. mod.name .. ". " .. errormsg, "BBP")
 		rawset(mod, '_configRenderer', false)
 		return nil
 	end
 
-	rawset(mod, '_configRenderer', setModChunkEnvironment(chunk, mod, true))
+	rawset(mod, '_configRenderer', setModChunkEnvironment(chunk, mod))
 	if mod._configRenderer == nil then
-		log("Error while loading the config renderer of " .. mod.name .. ". Unknown error.","BBP")
+		log("Error while loading the config renderer of " .. mod.name .. ". Unknown error.", "BBP")
 		rawset(mod, '_configRenderer', false)
 		return nil
 	end
@@ -97,8 +82,8 @@ function loader.setModEnabled(mod, enabled)
 end
 
 function loader.deleteOldLogs()
-	if not mods then
-		log("mods table not found. no logs deleted","BBP")
+	if not bbp.mods then
+		log("mods table not found. no logs deleted", "BBP")
 		return
 	end
 
@@ -124,13 +109,13 @@ function loader.deleteOldLogs()
 		for i, file in ipairs(files) do
 			if i > keep then
 				love.filesystem.remove(file.fullPath)
-				log("deleted "..file.fullPath,"BBP_silent")
+				log("deleted "..file.fullPath, "BBP_silent")
 				deletedCount = deletedCount +1
 			end
 		end
 	end
 
-	local bbpConfig = mods["beatblock-plus"].config
+	local bbpConfig = bbp.mods["beatblock-plus"].config
 
 	if bbpConfig.delete.crashreports then
 		deleteHere("crashreports", bbpConfig.keep.crashreports)
@@ -186,7 +171,6 @@ function loader.loadModMetadata(modDir)
 		end
 	})
 	mod.enabled = love.filesystem.getInfo(mod.path .. "/.lovelyignore", 'file') == nil
-	if modJson.enabled ~= nil then log("'" .. modDir .. "/mod.json': 'enabled' is deprecated in favor of the .lovelyignore file","BBP") end
 
 	-- load mod config if it exists
 	if love.filesystem.getInfo(mod.path .. "/config.json", 'file') then
@@ -221,7 +205,7 @@ local function checkVersion(ver, versions) -- check if `ver` is covered by `vers
 			table.insert(r, tonumber(n:match("%d+")))
 		end
 		if #r == 0 then
-			log("could not split version: "..v ,"BBP")
+			log("could not split version: "..v , "BBP")
 		end
 		return r
 	end
@@ -337,7 +321,7 @@ function loader.loadMods() -- loads mod data, assets, mod icons etc.
 
 		loader.activeMods[mod.id] = mod.enabled or nil -- not including disabled mods
 		loader.mods[mod.id] = mod
-		log("Registered mod '" .. mod.name .. "' by " .. mod.author .. ".","BBP_silent")
+		log("Registered mod '" .. mod.name .. "' by " .. mod.author .. ".", "BBP_silent")
 
 		if not mod.enabled then
 			goto continue
@@ -348,26 +332,26 @@ function loader.loadMods() -- loads mod data, assets, mod icons etc.
 		if love.filesystem.getInfo(assetsPath, 'directory') then
 			-- load sprites
 			bbp.utils.loopFiles(sprites, assetsPath .. "/textures", function(tbl, path, fileName)
-				log("injecting sprite " .. path .. "...","BBP_silent")
+				log("injecting sprite " .. path .. "...", "BBP_silent")
 				tbl[fileName] = love.graphics.newImage(path)
 			end)
 
 			-- load sounds
 			bbp.utils.loopFiles(sounds, assetsPath .. "/sounds", function(tbl, path, fileName)
-				log("injecting sound " .. path .. "...","BBP_silent")
+				log("injecting sound " .. path .. "...", "BBP_silent")
 				tbl[fileName] = love.sound.newSoundData(path)
 			end)
 
 			-- load shaders
 			bbp.utils.loopFiles(shaders, assetsPath .. "/shaders", function(tbl, path, fileName)
-				log("injecting shader " .. path .. "...","BBP_silent")
+				log("injecting shader " .. path .. "...", "BBP_silent")
 				tbl[fileName] = love.graphics.newShader(path)
 			end)
 
 			-- load animations
 			bbp.utils.loopFiles(animations, assetsPath .. "/animations", function(tbl, path, fileName)
 				if path:endsWith(".png") then
-					log("injecting animation " .. path .. "...","BBP_silent")
+					log("injecting animation " .. path .. "...", "BBP_silent")
 					local data = bbp.utils.getFileParent(path) .. bbp.utils.extractFileName(path) .. ".json"
 					if not love.filesystem.getInfo(data, 'file') then
 						error("Error while injecting animation '" .. path .. "'. " .. bbp.utils.extractFileName(path) .. ".json is missing!")
@@ -391,7 +375,7 @@ function loader.loadMods() -- loads mod data, assets, mod icons etc.
 
 		-- load states
 		bbp.utils.loopFiles({}, mod.path .. "/states", function(_, path, fileName)
-			log("injecting state " .. path .. "...","BBP_silent")
+			log("injecting state " .. path .. "...", "BBP_silent")
 			bs.fromPath(fileName, path)
 			if bs.states[fileName] then
 				setModChunkEnvironment(bs.states[fileName], mod)
@@ -417,13 +401,13 @@ function loader.loadMods() -- loads mod data, assets, mod icons etc.
 			if errormsg then
 				log("Error while loading the main.lua file of '" .. mod.id .. "': " .. errormsg, "BBP")
 			else
-				setModChunkEnvironment(chunk, mod, true)()
+				setModChunkEnvironment(chunk, mod)()
 			end
 		end
 		::continue::
 	end
 
-	log("Finished loading all mods! :D","BBP")
+	log("Finished loading all mods! :D", "BBP")
 
 	local problems = loader.checkDependsConflicts()
 	if problems then

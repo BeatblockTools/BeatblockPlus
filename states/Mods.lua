@@ -120,17 +120,17 @@ function st:tryExit()
 	self:loadMainMenu()
 end
 
--- generate cs.sortedIDs from global mods
+-- generate cs.sortedIDs from bbp.mods
 local function getSortedIDs()
 	cs.sortedIDs = {}
 	local i = 0
-	for modID, _ in pairs(mods) do
+	for modID, _ in pairs(bbp.mods) do
 		i = i + 1
 		cs.sortedIDs[i] = modID
 	end
 	-- the list contains ids, but they're sorted by name
 	table.sort(cs.sortedIDs, function(a, b)
-		return mods[a].name:lower() < mods[b].name:lower()
+		return bbp.mods[a].name:lower() < bbp.mods[b].name:lower()
 	end)
 end
 
@@ -160,7 +160,7 @@ function st:try_install_mod(actions)
 	end
 
 	if actions.check_for_update then
-		if mods[modData.id] then
+		if bbp.mods[modData.id] then
 			openPopup("input: update mod", { modData = modData })
 			return
 		end
@@ -173,15 +173,15 @@ function st:try_install_mod(actions)
 	end
 
 	local modPath
-	if mods[modData.id] then
-		modPath = mods[modData.id].path
+	if bbp.mods[modData.id] then
+		modPath = bbp.mods[modData.id].path
 	else
 		modPath = "Mods/" .. modData.id
 	end
 
 	if actions.update then
 		-- configs will be recoverable in the crashlog if something goes wrong
-		self.config_temp_copy = helpers.copytable(mods[modData.id].config)
+		self.config_temp_copy = helpers.copytable(bbp.mods[modData.id].config)
 
 		bbp.utils.deleteDirectory(modPath)
 	end
@@ -199,7 +199,7 @@ function st:try_install_mod(actions)
 	self.installable_mod = nil
 	bbp.utils.setRestartRequired()
 
-	mods[modData.id] = loadUnselectableMod(modPath)
+	bbp.mods[modData.id] = loadUnselectableMod(modPath)
 	getSortedIDs()
 
 	if actions.update then
@@ -489,8 +489,8 @@ st:setFgDraw(function(self)
 		if beginPopup("input: update mod") then
 			local modData = self.popupData.modData
 
-			imgui.Text("Are you sure, you want to update '" .. modData.name .. "' from " .. mods[modData.id].version ..
-					" to " .. modData.version .. " ?\nMod path: " .. mods[modData.id].path ..
+			imgui.Text("Are you sure, you want to update '" .. modData.name .. "' from " .. bbp.mods[modData.id].version ..
+					" to " .. modData.version .. " ?\nMod path: " .. bbp.mods[modData.id].path ..
 					"\nYour configs will be carried over. !! THIS CAN'T BE UNDONE !!")
 
 			imgui.Separator()
@@ -575,7 +575,7 @@ st:setFgDraw(function(self)
 				bbp.utils.deleteDirectory(self.popupData.path)
 				if not love.filesystem.getInfo(self.popupData.path) then
 					bbp.utils.setRestartRequired()
-					rawset(mods[self.popupData.id], "notSelectable", true)
+					rawset(bbp.mods[self.popupData.id], "notSelectable", true)
 					openPopup("info: successfully deleted mod", self.popupData)
 				else
 					openPopup("error: failed to delete mod", self.popupData)

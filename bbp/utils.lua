@@ -97,7 +97,7 @@ function utils.deleteDirectory(path)
 		elseif love.filesystem.getInfo(path) then
 			local success = love.filesystem.remove(path)
 			if not success then
-				log("failed to delete "..path,"BBP")
+				log("failed to delete "..path, "BBP")
 			end
 		end
 		love.filesystem.remove(path)
@@ -204,7 +204,7 @@ function utils.tableContains(table, value)
 end
 
 function utils.saveConfig(id)
-	dpf.saveJson(mods[id].path .. "/config.json", mods[id].config)
+	dpf.saveJson(bbp.mods[id].path .. "/config.json", bbp.mods[id].config)
 end
 
 -- force the player to restart when leaving the mod menu
