@@ -300,6 +300,148 @@ function loader.checkDependsConflicts()
 	return table.concat(problems, "\n\n")
 end
 
+local function loadMod(mod)
+	local phase = "assets"
+	local ok, err = xpcall(function()
+		local assetsPath = mod.path .. "/assets"
+		if love.filesystem.getInfo(assetsPath, 'directory') then
+			phase = "sprites"
+			bbp.utils.loopFiles(sprites, assetsPath .. "/textures", function(tbl, path, fileName)
+				log("injecting sprite " .. path .. "...", "BBP_silent")
+				tbl[fileName] = love.graphics.newImage(path)
+			end)
+
+			phase = "sounds"
+			bbp.utils.loopFiles(sounds, assetsPath .. "/sounds", function(tbl, path, fileName)
+				log("injecting sound " .. path .. "...", "BBP_silent")
+				tbl[fileName] = love.sound.newSoundData(path)
+			end)
+
+			phase = "shaders"
+			bbp.utils.loopFiles(shaders, assetsPath .. "/shaders", function(tbl, path, fileName)
+				log("injecting shader " .. path .. "...", "BBP_silent")
+				tbl[fileName] = love.graphics.newShader(path)
+			end)
+
+			phase = "animations"
+			bbp.utils.loopFiles(animations, assetsPath .. "/animations", function(tbl, path, fileName)
+				if not path:endsWith(".png") then return end
+				log("injecting animation " .. path .. "...", "BBP_silent")
+				local data = bbp.utils.getFileParent(path) .. bbp.utils.extractFileName(path) .. ".json"
+				if not love.filesystem.getInfo(data, 'file') then
+					error("animation '" .. path .. "' is missing '" .. bbp.utils.extractFileName(path) .. ".json'")
+				end
+				tbl[fileName] = ez.newjson(path, data)
+			end)
+
+			phase = "language"
+			bbp.utils.loopFiles(loc.json, assetsPath .. "/lang", function(tbl, path, fileName)
+				table.insert(customLanguages, fileName)
+				-- make sure we don't load english lang when owo is selected
+				if fileName == savedata.options.language then
+					log("injecting lang file " .. path .. "...", "BBP_silent")
+					mergeLangFiles(loc.json, dpf.loadJson(path, {}))
+				end
+			end)
+		end
+
+		phase = "states"
+		bbp.utils.loopFiles({}, mod.path .. "/states", function(_, path, fileName)
+			log("injecting state " .. path .. "...", "BBP_silent")
+			bs.fromPath(fileName, path)
+			if not bs.states[fileName] then
+				error("failed to load state '" .. path .. "'")
+			end
+			setModChunkEnvironment(bs.states[fileName], mod)
+		end)
+
+		phase = "entities"
+		bbp.utils.loopFiles({}, mod.path .. "/entities", function(_, path, fileName)
+			log("injecting entity " .. path .. "...", "BBP_silent")
+			local chunk, chunkErr = love.filesystem.load(path)
+			if not chunk then
+				error("failed to load entity '" .. path .. "': " .. tostring(chunkErr))
+			end
+			em.entities[fileName] = setModChunkEnvironment(chunk, mod)()
+		end)
+
+		phase = "main"
+		local mainPath = mod.path .. "/main.lua"
+		if love.filesystem.getInfo(mainPath, 'file') then
+			local chunk, chunkErr = love.filesystem.load(mainPath)
+			if not chunk then
+				error("failed to load main.lua: " .. tostring(chunkErr))
+			end
+			setModChunkEnvironment(chunk, mod)()
+		end
+	end, function(loadErr)
+		return debug.traceback(tostring(loadErr))
+	end)
+
+	if not ok then
+		return false, phase, err
+	end
+	return true
+end
+
+local function reportLoadFailure(mod, phase, err)
+	local trace = tostring(err)
+	local summary = trace:match("^[^\n]*") or trace
+	local name = mod.name or mod.id or mod.path or "unknown"
+	if mod.id and mod.name and mod.name ~= mod.id then
+		name = name .. " (" .. mod.id .. ")"
+	end
+
+	local phaseText = {
+		assets = "crashed while loading assets",
+		sprites = "crashed while loading sprites",
+		sounds = "crashed while loading sounds",
+		shaders = "crashed while loading shaders",
+		animations = "crashed while loading animations",
+		language = "crashed while loading language files",
+		states = "crashed while loading a state",
+		entities = "crashed while loading an entity",
+		main = "crashed while running main.lua",
+		metadata = "crashed while reading mod.json",
+	}
+	local problem = phaseText[phase] or ("crashed during " .. tostring(phase))
+
+	log(("Failed to load mod '%s' during %s (%s):\n%s"):format(
+		mod.id or mod.path or "unknown", phase, mod.path or "?", trace), "BBP")
+
+	local message = ("Beatblock Plus could not load a mod, so the game will not launch.\n\n" ..
+		"Mod: %s\nProblem: %s\nError: %s\n\n" ..
+		"The full error was written to the log.\n" ..
+		"Choose \"Disable\" to turn the mod off and restart automatically, or \"Open folder\" to remove it manually."
+	):format(name, problem, summary)
+
+	local buttons = {
+		"Exit",
+		"Disable",
+		"Open folder",
+		escapebutton = 1,
+		enterbutton = 1,
+	}
+
+	local pressed = love.window.showMessageBox("Beatblock Plus - mod failed to load", message, buttons, "error", false)
+
+	if pressed == 2 then
+		loader.setModEnabled(mod, false)
+		if love.filesystem.getInfo(mod.path .. "/.lovelyignore", 'file') then
+			local restarted, restartErr = pcall(bbp.utils.restart)
+			if restarted then
+				return
+			end
+			log("Could not restart the game: " .. tostring(restartErr), "BBP")
+		end
+		log("Could not disable '" .. tostring(mod.id or mod.path) .. "' automatically.", "BBP")
+	elseif pressed == 3 then
+		love.system.openURL("file://" .. love.filesystem.getSaveDirectory() .. '/Mods')
+	end
+
+	love.event.quit()
+end
+
 function loader.loadMods() -- loads mod data, assets, mod icons etc.
 	loader.mods = {}
 	loader.activeMods = {}
@@ -316,95 +458,29 @@ function loader.loadMods() -- loads mod data, assets, mod icons etc.
 	end
 
 	for _, modDir in ipairs(love.filesystem.getDirectoryItems(modsPath)) do
-		local mod = loader.loadModMetadata(modsPath.."/"..modDir)
-		if not mod then goto continue end
+		local modPath = modsPath .. "/" .. modDir
+		local ok, mod = pcall(loader.loadModMetadata, modPath)
 
-		loader.activeMods[mod.id] = mod.enabled or nil -- not including disabled mods
-		loader.mods[mod.id] = mod
-		log("Registered mod '" .. mod.name .. "' by " .. mod.author .. ".", "BBP_silent")
+		if not ok then
+			if love.filesystem.getInfo(modPath .. "/.lovelyignore", 'file') then
+				log("Ignoring invalid disabled mod '" .. modPath .. "': " .. tostring(mod), "BBP")
+			else
+				reportLoadFailure({ path = modPath, name = modDir }, "metadata", mod)
+				return false
+			end
+		elseif mod then
+			loader.activeMods[mod.id] = mod.enabled or nil -- not including disabled mods
+			loader.mods[mod.id] = mod
+			log("Registered mod '" .. mod.name .. "' by " .. mod.author .. ".", "BBP_silent")
 
-		if not mod.enabled then
-			goto continue
-		end
-
-		-- load assets
-		local assetsPath = mod.path .. "/assets"
-		if love.filesystem.getInfo(assetsPath, 'directory') then
-			-- load sprites
-			bbp.utils.loopFiles(sprites, assetsPath .. "/textures", function(tbl, path, fileName)
-				log("injecting sprite " .. path .. "...", "BBP_silent")
-				tbl[fileName] = love.graphics.newImage(path)
-			end)
-
-			-- load sounds
-			bbp.utils.loopFiles(sounds, assetsPath .. "/sounds", function(tbl, path, fileName)
-				log("injecting sound " .. path .. "...", "BBP_silent")
-				tbl[fileName] = love.sound.newSoundData(path)
-			end)
-
-			-- load shaders
-			bbp.utils.loopFiles(shaders, assetsPath .. "/shaders", function(tbl, path, fileName)
-				log("injecting shader " .. path .. "...", "BBP_silent")
-				tbl[fileName] = love.graphics.newShader(path)
-			end)
-
-			-- load animations
-			bbp.utils.loopFiles(animations, assetsPath .. "/animations", function(tbl, path, fileName)
-				if path:endsWith(".png") then
-					log("injecting animation " .. path .. "...", "BBP_silent")
-					local data = bbp.utils.getFileParent(path) .. bbp.utils.extractFileName(path) .. ".json"
-					if not love.filesystem.getInfo(data, 'file') then
-						error("Error while injecting animation '" .. path .. "'. " .. bbp.utils.extractFileName(path) .. ".json is missing!")
-					else
-						tbl[fileName] = ez.newjson(path, data)
-					end
+			if mod.enabled then
+				local loaded, phase, err = loadMod(mod)
+				if not loaded then
+					reportLoadFailure(mod, phase, err)
+					return false
 				end
-			end)
-
-			-- load lang files
-			bbp.utils.loopFiles(loc.json, assetsPath .. "/lang", function(tbl, path, fileName)
-				table.insert(customLanguages, fileName)
-				-- make sure we don't load english lang when owo is selected
-				if fileName == savedata.options.language then
-					log("injecting lang file " .. path .. "..." , "BBP_silent")
-					local modLoc = dpf.loadJson(path, {})
-					mergeLangFiles(loc.json, modLoc)
-				end
-			end)
-		end
-
-		-- load states
-		bbp.utils.loopFiles({}, mod.path .. "/states", function(_, path, fileName)
-			log("injecting state " .. path .. "...", "BBP_silent")
-			bs.fromPath(fileName, path)
-			if bs.states[fileName] then
-				setModChunkEnvironment(bs.states[fileName], mod)
-			else
-				log("failed to inject state " .. path, "BBP")
-			end
-		end)
-
-		-- load entities
-		bbp.utils.loopFiles({}, mod.path .. "/entities", function(_, path, fileName)
-			log("injecting entity " .. path .. "...", "BBP_silent")
-			local chunk = love.filesystem.load(path)
-			if chunk then
-				em.entities[fileName] = setModChunkEnvironment(chunk, mod)()
-			else
-				log("failed to inject entity " .. path, "BBP")
-			end
-		end)
-
-		-- load and call main.lua
-		if love.filesystem.getInfo(mod.path .. "/main.lua") then
-			local chunk, errormsg = love.filesystem.load(mod.path .. "/main.lua")
-			if errormsg then
-				log("Error while loading the main.lua file of '" .. mod.id .. "': " .. errormsg, "BBP")
-			else
-				setModChunkEnvironment(chunk, mod)()
 			end
 		end
-		::continue::
 	end
 
 	log("Finished loading all mods! :D", "BBP")
@@ -436,6 +512,8 @@ function loader.loadMods() -- loads mod data, assets, mod icons etc.
 		bbp.utils.printTable(sounds, "Sounds:")
 		bbp.utils.printTable(shaders, "Shaders:")
 	end
+
+	return true
 end
 
 return loader
