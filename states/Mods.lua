@@ -50,7 +50,7 @@ local function renderModConfig(self, mod)
 		end
 	end
 
-	if bbp.utils.feedbackButton("Save Changes##bbpSaveConfig","Saved!") then
+	if bbp.gui.feedbackButton("Save Changes##bbpSaveConfig", "Saved!") then
 		bbp.utils.saveConfig(mod.id)
 	end
 
