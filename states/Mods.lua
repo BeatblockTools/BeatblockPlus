@@ -523,23 +523,18 @@ st:setFgDraw(function(self)
 		end
 
 		if beginPopup("input: reset config") then
-
 			imgui.Text("Are you sure, you want to reset the config of '" .. self.popupData.name .. "' ?\n!! THIS CAN'T BE UNDONE !!")
-
 			imgui.Separator()
 
 			if imgui.Button("Yes") then
+				local target = bbp.mods[self.popupData.id]
 				self.popupData.configPath = self.popupData.path .. "/config.json"
 
-				if not love.filesystem.getInfo(self.popupData.configPath) then
-					openPopup("error: no config.json found", self.popupData)
-				end
-
-				dpf.saveJson(self.popupData.configPath, mod.config)
-
-				local success = love.filesystem.remove(self.popupData.configPath)
-				if success then
-					bbp.mods[self.popupData.id].config = helpers.copy(bbp.mods[self.popupData.id].defaultConfig)
+				if not love.filesystem.getInfo(self.popupData.configPath, "file") then
+					target.config = helpers.copy(target.defaultConfig)
+					openPopup("info: successfully reset config", self.popupData)
+				elseif love.filesystem.remove(self.popupData.configPath) then
+					target.config = helpers.copy(target.defaultConfig)
 					openPopup("info: successfully reset config", self.popupData)
 				else
 					openPopup("error: failed to delete config.json", self.popupData)
