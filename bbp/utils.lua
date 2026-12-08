@@ -192,6 +192,30 @@ function utils.getLovelyInjectorWarnings()
 	return table.concat(warnList, "\n")
 end
 
+utils._feedbackTimers = {}
+-- imgui Button with a temporary feedback text.
+-- we recommend the label to be "label##modname", to make
+-- its ID unique from all other feedback buttons
+function utils.feedbackButton(label, feedbackText, duration, sameLine)
+	assert (label, "missing button label")
+	feedbackText = feedbackText or "clicked!"
+	duration = duration or 1
+	sameLine = sameLine or true
+	local clicked = false
+	if imgui.Button(label) then
+		clicked = true
+		utils._feedbackTimers[label] = love.timer.getTime()
+	end
+	if utils._feedbackTimers[label] then
+		if sameLine then imgui.SameLine() end
+		imgui.Text(feedbackText)
+		if love.timer.getTime() - utils._feedbackTimers[label] > duration then
+			utils._feedbackTimers[label] = nil
+		end
+	end
+	return clicked
+end
+
 -- Checks if a table contains a value, does NOT check for nested values
 function utils.tableContains(table, value)
 	for i = 1, #table do
