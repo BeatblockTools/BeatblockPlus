@@ -50,19 +50,8 @@ local function renderModConfig(self, mod)
 		end
 	end
 
-	if imgui.Button("Save Changes") then
-		self.savedConfigDisplayTimer = love.timer.getTime()
+	if bbp.utils.feedbackButton("Save Changes##bbpSaveConfig","Saved!") then
 		bbp.utils.saveConfig(mod.id)
-	end
-
-	-- display some text next to the button for one second, so that the user knows that it worked
-	if self.savedConfigDisplayTimer then
-		if love.timer.getTime() - self.savedConfigDisplayTimer > 1 then
-			self.savedConfigDisplayTimer = nil -- one second is over
-		else
-			imgui.SameLine()
-			imgui.Text("Saved!")
-		end
 	end
 
 	imgui.Separator()
