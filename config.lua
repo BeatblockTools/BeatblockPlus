@@ -38,3 +38,23 @@ if cfg.delete.lovelylog then
 else
     cfg.delete.lovelylog = false
 end
+
+imgui.Separator()
+if imgui.TreeNode_Str("Mod List") then
+    if bbp.utils.feedbackButton("copy##bbpCopyModlist","copied!") then
+        imgui.SetClipboardText(cs.fullmodlist)
+    end
+    cs.fullmodlist = cs.fullmodlist or bbp.utils.getModList()
+    imgui.TextWrapped(cs.fullmodlist)
+    imgui.TreePop();
+end
+
+imgui.Separator()
+if imgui.TreeNode_Str("Lovely Injector Warnings") then
+    if bbp.utils.feedbackButton("copy##bbpCopyLovelyWarning","copied!") then
+        imgui.SetClipboardText(cs.lovelyInjectorWarnings)
+    end
+    cs.lovelyInjectorWarnings = cs.lovelyInjectorWarnings or bbp.utils.getLovelyInjectorWarnings()
+    imgui.TextWrapped(cs.lovelyInjectorWarnings)
+    imgui.TreePop();
+end
