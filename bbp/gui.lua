@@ -1,6 +1,32 @@
 local gui = {}
 
 local _imguiFonts = {}
+local _feedbackTimers = {}
+
+-- imgui Button with a temporary feedback text.
+-- we recommend the label to be "label##modname", to make
+-- its ID unique from all other feedback buttons
+function gui.feedbackButton(label, feedbackText, duration, sameLine)
+	assert(label, "missing button label")
+	feedbackText = feedbackText or "clicked!"
+	duration = duration or 1
+	sameLine = sameLine or true
+	local clicked = false
+	if imgui.Button(label) then
+		clicked = true
+		_feedbackTimers[label] = love.timer.getTime()
+	end
+
+	if _feedbackTimers[label] then
+		if sameLine then imgui.SameLine() end
+		imgui.Text(feedbackText)
+		if love.timer.getTime() - _feedbackTimers[label] > duration then
+			_feedbackTimers[label] = nil
+		end
+	end
+
+	return clicked
+end
 
 -- Registers a new ImGui font
 function gui.registerFont(id, fontPath, fontSize)
