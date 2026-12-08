@@ -334,7 +334,7 @@ st:setFgDraw(function(self)
 
 							imgui.TableNextColumn()
 
-							if imgui.BeginChild_Str("data_mod_" .. mod.id, imgui.ImVec2_Float(0, imageSizeY), nil, imgui.ImGuiWindowFlags_NoMouseInputs) then
+							if imgui.BeginChild_Str("data_mod_" .. mod.id, imgui.ImVec2_Float(0, imageSizeY), nil, imgui.ImGuiWindowFlags_NoMouseInputs + imgui.ImGuiWindowFlags_NoScrollbar) then
 								-- mod details (name, icon, version, etc.)
 								imgui.Text(mod.name .. " by " .. mod.author .. " (" .. mod.version .. ")")
 
