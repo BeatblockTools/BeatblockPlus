@@ -120,20 +120,6 @@ function st:tryExit()
 	self:loadMainMenu()
 end
 
--- generate cs.sortedIDs from bbp.mods
-local function getSortedIDs()
-	cs.sortedIDs = {}
-	local i = 0
-	for modID, _ in pairs(bbp.mods) do
-		i = i + 1
-		cs.sortedIDs[i] = modID
-	end
-	-- the list contains ids, but they're sorted by name
-	table.sort(cs.sortedIDs, function(a, b)
-		return bbp.mods[a].name:lower() < bbp.mods[b].name:lower()
-	end)
-end
-
 -- load mod as an unselectable item for the mod boxes
 local function loadUnselectableMod(modDir)
 	local mod = bbp.loader.loadModMetadata(modDir)
@@ -199,8 +185,7 @@ function st:try_install_mod(actions)
 	self.installable_mod = nil
 	bbp.utils.setRestartRequired()
 
-	bbp.mods[modData.id] = loadUnselectableMod(modPath)
-	getSortedIDs()
+	bbp.loader.addMod(loadUnselectableMod(modPath))
 
 	if actions.update then
 		openPopup("info: successfully updated mod", self.popupData)
@@ -262,8 +247,6 @@ st:setInit(function(self)
 
 	self.selectedModId = "beatblock-plus"
 
-	getSortedIDs()
-
 	-- ingame cursor doesn't work in the mod menu, so we always use the regular one
 	love.mouse.setVisible(true)
 end)
@@ -294,6 +277,7 @@ st:setFgDraw(function(self)
 		bbp.gui.pushStyle()
 		appliedBBPTheme = true
 	end
+
 	if imgui.Begin("Mods", true, 295) then -- notitlebar, noresize, nomove, nocollapse, nobackground, nosavedsettings
 		imgui.SetWindowFontScale(2)
 		local style = imgui.GetStyle()
@@ -319,9 +303,7 @@ st:setFgDraw(function(self)
 				local imageSizeX = 73 * 2
 				local imageSizeY = 33 * 2
 
-				for _, modID in ipairs(self.sortedIDs) do
-					local mod = bbp.mods[modID]
-
+				for _, mod in ipairs(bbp.mods) do
 					if imgui.BeginChild_Str("child_mod_" .. mod.id, nil, imgui.ImGuiChildFlags_Border + imgui.ImGuiChildFlags_AutoResizeY) then -- mod box: size undefined to fit table size below
 						if imgui.BeginTable("table_mod_" .. mod.id, 2, imgui.ImGuiTableFlags_BordersInnerV) then
 							imgui.TableSetupColumn("", imgui.ImGuiTableColumnFlags_WidthFixed)
@@ -461,8 +443,6 @@ st:setFgDraw(function(self)
 		end
 
 		if beginPopup("input: new mod incompatible") then
-			local modData = self.popupData.modData
-
 			imgui.TextUnformatted("The new mod will be incompatible with your current mod list!\n\n" .. self.popupData.problems ..
 					"\n\nYou should resolve these issues before installing the mod.")
 
@@ -676,6 +656,7 @@ st:setFgDraw(function(self)
 		end
 	end
 	imgui.End()
+
 	if appliedBBPTheme then
 		bbp.gui.popStyle()
 	end

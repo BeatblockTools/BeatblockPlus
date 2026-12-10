@@ -1,5 +1,15 @@
 local loader = {}
 
+loader.mods = setmetatable({}, {
+	__index = function(mods, id)
+		for _, mod in ipairs(mods) do
+			if mod.id == id then
+				return mod
+			end
+		end
+	end
+})
+
 local function setModChunkEnvironment(chunk, mod)
 	local env = setmetatable({}, {
 		__index = function(t, k)
@@ -167,7 +177,7 @@ function loader.loadModMetadata(modDir)
 			if k == "enabled" then
 				return loader.setModEnabled(t, v)
 			end
-			error(("Attmepted to create new field '%s' on mod"):format(k))
+			error(("Attempted to create new field '%s' on mod"):format(k))
 		end
 	})
 	mod.enabled = love.filesystem.getInfo(mod.path .. "/.lovelyignore", 'file') == nil
@@ -442,8 +452,20 @@ local function reportLoadFailure(mod, phase, err)
 	love.event.quit()
 end
 
+function loader.addMod(mod)
+	for i = #loader.mods, 1, -1 do
+		if loader.mods[i].id == mod.id then
+			table.remove(loader.mods, i)
+		end
+	end
+
+	table.insert(loader.mods, mod)
+	table.sort(loader.mods, function(a, b)
+		return a.name:lower() < b.name:lower()
+	end)
+end
+
 function loader.loadMods() -- loads mod data, assets, mod icons etc.
-	loader.mods = {}
 	loader.activeMods = {}
 
 	-- TODO: remove this later due to deprecation
@@ -470,7 +492,7 @@ function loader.loadMods() -- loads mod data, assets, mod icons etc.
 			end
 		elseif mod then
 			loader.activeMods[mod.id] = mod.enabled or nil -- not including disabled mods
-			loader.mods[mod.id] = mod
+			loader.addMod(mod)
 			log("Registered mod '" .. mod.name .. "' by " .. mod.author .. ".", "BBP_silent")
 
 			if mod.enabled then
