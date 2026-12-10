@@ -67,10 +67,11 @@ local function renderModConfig(self, mod)
 
 	-- if the mod has a config.lua file, use that to render the config gui
 	-- else generate it automatically
-	if mod.configRenderer then
-		mod.configRenderer()
-	else
+	local status = bbp.loader.renderConfig(mod)
+	if status == "missing" then
 		generateConfig(mod.config)
+	elseif status == "error" then
+		imgui.Text("Ran into an error while rendering the config.\nCheck the logs for more detail.")
 	end
 end
 
@@ -263,7 +264,7 @@ end)
 st:setUpdate(function(self, dt)
 	if maininput:pressed("r") then
 		-- clear config renderer cache
-		rawset(bbp.mods[self.selectedModId], '_configRenderer', nil)
+		bbp.loader.resetConfigRenderer(bbp.mods[self.selectedModId])
 	elseif maininput:pressed("back") then
 		self:tryExit()
 	end

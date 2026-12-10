@@ -39,32 +39,51 @@ local function mergeLangFiles(originalLoc, modLoc)
 	end
 end
 
-local function getModConfigRenderer(mod)
-	if mod._configRenderer ~= nil then
-		return mod._configRenderer or nil -- false means no/broken renderer
+local function loadConfigRenderState(mod)
+	local state = rawget(mod, '_configRenderState')
+	if state then
+		return state
 	end
 
 	local path = mod.path .. "/config.lua"
 	if not love.filesystem.getInfo(path, 'file') then
-		rawset(mod, '_configRenderer', false)
-		return nil
+		state = { status = "missing" }
+	else
+		local chunk, errormsg = love.filesystem.load(path)
+		if not chunk then
+			log("Error while loading the config renderer of " .. mod.name .. ":\n" .. debug.traceback(tostring(errormsg), 2), "BBP")
+			state = { status = "error" }
+		else
+			state = {
+				status = "ok",
+				render = setModChunkEnvironment(chunk, mod),
+			}
+		end
 	end
 
-	local chunk, errormsg = love.filesystem.load(path)
-	if errormsg then
-		log("Error while loading the config renderer of " .. mod.name .. ". " .. errormsg, "BBP")
-		rawset(mod, '_configRenderer', false)
-		return nil
+	rawset(mod, '_configRenderState', state)
+	return state
+end
+
+function loader.resetConfigRenderer(mod)
+	rawset(mod, '_configRenderState', nil)
+end
+
+function loader.renderConfig(mod)
+	local state = loadConfigRenderState(mod)
+	if state.status ~= "ok" then
+		return state.status
 	end
 
-	rawset(mod, '_configRenderer', setModChunkEnvironment(chunk, mod))
-	if mod._configRenderer == nil then
-		log("Error while loading the config renderer of " .. mod.name .. ". Unknown error.", "BBP")
-		rawset(mod, '_configRenderer', false)
-		return nil
+	local ok, err = pcall(state.render)
+	if not ok then
+		log("Error while rendering the config of " .. mod.name .. ":\n" .. debug.traceback(tostring(err), 2), "BBP")
+		state.status = "error"
+		state.render = nil
+		return "error"
 	end
 
-	return mod._configRenderer
+	return "ok"
 end
 
 function loader.setModEnabled(mod, enabled)
@@ -168,8 +187,6 @@ function loader.loadModMetadata(modDir)
 		__index = function(t, k)
 			if k == "enabled" then
 				return t._enabled
-			elseif k == "configRenderer" then
-				return getModConfigRenderer(t)
 			end
 			return rawget(t, k)
 		end,
