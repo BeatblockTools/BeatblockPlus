@@ -430,6 +430,7 @@ local function reportLoadFailure(mod, phase, err)
 		entities = "crashed while loading an entity",
 		main = "crashed while running main.lua",
 		metadata = "crashed while reading mod.json",
+		duplicate = "has a duplicate mod id",
 	}
 	local problem = phaseText[phase] or ("crashed during " .. tostring(phase))
 
@@ -508,6 +509,13 @@ function loader.loadMods() -- loads mod data, assets, mod icons etc.
 				return false
 			end
 		elseif mod then
+			local existing = loader.mods[mod.id]
+			if existing then
+				reportLoadFailure(mod, "duplicate", ("mod id '%s' is already used by '%s' (%s). Did you install it more than once?")
+					:format(mod.id, existing.name, existing.path))
+				return false
+			end
+
 			loader.activeMods[mod.id] = mod.enabled or nil -- not including disabled mods
 			loader.addMod(mod)
 			log("Registered mod '" .. mod.name .. "' by " .. mod.author .. ".", "BBP_silent")
