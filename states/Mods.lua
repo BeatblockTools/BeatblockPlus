@@ -9,20 +9,11 @@ local function generateConfig(config)
 			generateConfig(v)
 			imgui.Separator()
 		elseif type(v) == "number" then
-			imgui.AlignTextToFramePadding()
-			imgui.Text(k)
-			imgui.SameLine()
-			config[k] = helpers.InputFloat("##" .. k, v)
+			config[k] = helpers.InputFloat(k, v)
 		elseif type(v) == "string" then
-			imgui.AlignTextToFramePadding()
-			imgui.Text(k)
-			imgui.SameLine()
-			config[k] = helpers.InputText("##" .. k, v)
+			config[k] = helpers.InputText(k, v)
 		elseif type(v) == "boolean" then
-			imgui.AlignTextToFramePadding()
-			imgui.Text(k)
-			imgui.SameLine()
-			config[k] = helpers.InputBool("##" .. k, v)
+			config[k] = helpers.InputBool(k, v)
 		end
 	end
 end
