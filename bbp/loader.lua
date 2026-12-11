@@ -666,6 +666,10 @@ function loader.loadMods() -- loads mod data, assets, mod icons etc.
 	end
 	if extractedZips then
 		log("Extracted zipped mods. Restarting to load them.", "BBP")
+		love.window.showMessageBox("Beatblock Plus", "Unzipped mods, please restart your game.", {"OK"}, "info")
+
+		-- FIX ME: using restart() here crashes the game, presumably because it's called before imgui is initialized
+		-- I've tried literally everything to fix it, but the game hard crashes anyway
 		bbp.utils.restart()
 		return false
 	end
