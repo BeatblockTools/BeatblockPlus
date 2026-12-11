@@ -17,11 +17,6 @@ local function setModChunkEnvironment(chunk, mod)
 				return mod
 			end
 
-			if k == "mods" then
-				log("The mod " .. mod.id .. " is using the deprecated global 'mods' table. Use 'bbp.mods' instead!", "BBP")
-				return _G.mods
-			end
-
 			return _G[k]
 		end,
 		__newindex = _G
