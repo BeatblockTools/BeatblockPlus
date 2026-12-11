@@ -158,7 +158,7 @@ function loader.deleteOldLogs()
 	end
 
 	if bbpConfig.delete.lovelylog then
-		deleteHere("Mods/lovely/log", bbpConfig.keep.lovelylog)
+		deleteHere(bbp.utils.getModDir() .. "/lovely/log", bbpConfig.keep.lovelylog)
 	end
 
 	local duration = love.timer.getTime() - start
@@ -472,7 +472,7 @@ local function reportLoadFailure(mod, phase, err)
 		metadata = "crashed while reading mod.json",
 		duplicate = "has a duplicate mod id",
 		archive = "could not be extracted from its zip",
-		archiveMove = "could not be moved to Mods/bbp-unzipped",
+		archiveMove = "could not be moved to the archive folder",
 	}
 	local problem = phaseText[phase] or ("crashed during " .. tostring(phase))
 
@@ -517,13 +517,12 @@ local function reportLoadFailure(mod, phase, err)
 		end
 		log("Could not disable '" .. tostring(mod.id or mod.path) .. "' automatically.", "BBP")
 	elseif pressed == openFolderIndex then
-		love.system.openURL("file://" .. love.filesystem.getSaveDirectory() .. '/Mods')
+		love.system.openURL("file://" .. lovely.mod_dir)
 	end
 
 	love.event.quit()
 end
 
--- Adds or replaces a mod and keeps the mods table sorted by name.
 function loader.addMod(mod)
 	for i = #loader.mods, 1, -1 do
 		if loader.mods[i].id == mod.id then
@@ -540,9 +539,10 @@ end
 -- Collects the ids of installed folder mods by reading their mod.json files.
 local function getRegisteredModIds()
 	local ids = {}
+	local modsPath = bbp.utils.getModDir()
 
-	for _, item in ipairs(love.filesystem.getDirectoryItems("Mods")) do
-		local path = "Mods/" .. item
+	for _, item in ipairs(love.filesystem.getDirectoryItems(modsPath)) do
+		local path = modsPath .. "/" .. item
 		if love.filesystem.getInfo(path, "directory") then
 			local ok, modData = pcall(loader.readModJson, path)
 			if ok and type(modData) == "table" and modData.id then
@@ -554,10 +554,11 @@ local function getRegisteredModIds()
 	return ids
 end
 
--- Extracts a mod zip into Mods/<id>, archives it in Mods/bbp-unzipped, and skips it if the id or target exists.
+-- Extracts a mod zip into the mod directory, archives it in bbp-unzipped, and skips it if the id or target exists.
 local function extractModZip(zipPath, ids)
 	local zipName = zipPath:match("[^/]+$")
 	local mountPoint = "bbp-zip-temp/" .. zipName
+	local modsPath = bbp.utils.getModDir()
 	local mounted = false
 
 	local function fail(err, phase)
@@ -585,7 +586,7 @@ local function extractModZip(zipPath, ids)
 	end
 
 	local id = modData.id
-	local target = "Mods/" .. id
+	local target = modsPath .. "/" .. id
 	local existing = ids[id]
 
 	if existing then
@@ -612,8 +613,8 @@ local function extractModZip(zipPath, ids)
 	love.filesystem.unmount(zipPath)
 	mounted = false
 
-	local archivedPath = "Mods/bbp-unzipped/" .. zipName
-	love.filesystem.createDirectory("Mods/bbp-unzipped")
+	local archivedPath = modsPath .. "/bbp-unzipped/" .. zipName
+	love.filesystem.createDirectory(modsPath .. "/bbp-unzipped")
 	local zipData = love.filesystem.read(zipPath)
 	if not zipData or not love.filesystem.write(archivedPath, zipData) then
 		return fail("failed to move '" .. zipPath .. "' to '" .. archivedPath .. "'", "archiveMove")
@@ -629,10 +630,11 @@ end
 -- Extracts all root-level mod zips in the Mods directory and reports whether any were extracted.
 local function extractModZips()
 	local ids = getRegisteredModIds()
+	local modsPath = bbp.utils.getModDir()
 	local extractedAny = false
 
-	for _, item in ipairs(love.filesystem.getDirectoryItems("Mods")) do
-		local path = "Mods/" .. item
+	for _, item in ipairs(love.filesystem.getDirectoryItems(modsPath)) do
+		local path = modsPath .. "/" .. item
 		if item:lower():match("%.zip$") and love.filesystem.getInfo(path, "file") then
 			if not extractModZip(path, ids) then
 				return false
@@ -650,7 +652,7 @@ function loader.loadMods() -- loads mod data, assets, mod icons etc.
 	-- TODO: remove this later due to deprecation
 	mods = loader.mods
 
-	local modsPath = "Mods"
+	local modsPath = bbp.utils.getModDir()
 	local success = love.filesystem.getInfo(modsPath, 'directory')
 
 	if not success then

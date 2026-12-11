@@ -478,7 +478,7 @@ local function drawFooter(self)
 	imgui.SameLine()
 
 	if imgui.Button("Open Mods Folder") then
-		love.system.openURL("file://" .. love.filesystem.getSaveDirectory() .. '/Mods')
+		love.system.openURL("file://" .. lovely.mod_dir)
 	end
 end
 
@@ -526,7 +526,8 @@ end
 function st:try_install_mod(actions)
 	actions = actions or {}
 
-	if self.installable_mod.droppedPath:match("Roaming\\beatblock\\Mods") then
+	local droppedPath = self.installable_mod.droppedPath:gsub("\\", "/")
+	if droppedPath:lower():sub(1, #lovely.mod_dir) == lovely.mod_dir:lower() then
 		openPopup("info: cant install mod from Mods folder")
 		return
 	end
@@ -557,7 +558,7 @@ function st:try_install_mod(actions)
 	if bbp.mods[modData.id] then
 		modPath = bbp.mods[modData.id].path
 	else
-		modPath = "Mods/" .. modData.id
+		modPath = bbp.utils.getModDir() .. "/" .. modData.id
 	end
 
 	if actions.update then
