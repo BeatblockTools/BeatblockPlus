@@ -39,6 +39,7 @@ local function mergeLangFiles(originalLoc, modLoc)
 	end
 end
 
+-- Loads and caches the config renderer state for a mod.
 local function loadConfigRenderState(mod)
 	local state = rawget(mod, '_configRenderState')
 	if state then
@@ -65,10 +66,12 @@ local function loadConfigRenderState(mod)
 	return state
 end
 
+-- Clears the cached config renderer state so it will be loaded again.
 function loader.resetConfigRenderer(mod)
 	rawset(mod, '_configRenderState', nil)
 end
 
+-- Renders a mod's config and returns "missing", "ok", or "error".
 function loader.renderConfig(mod)
 	local state = loadConfigRenderState(mod)
 	if state.status ~= "ok" then
@@ -162,12 +165,20 @@ function loader.deleteOldLogs()
 	log("took " .. duration .. " seconds to delete " .. deletedCount .. " old log files", "BBP_silent")
 end
 
-function loader.loadModMetadata(modDir)
-	if not love.filesystem.getInfo(modDir .. "/mod.json", "file") then
+-- Reads and returns a mod's mod.json data, or nil if it does not exist.
+function loader.readModJson(modDir)
+	local path = modDir .. "/mod.json"
+	if not love.filesystem.getInfo(path, "file") then
 		return
 	end
+	return dpf.loadJson(path)
+end
 
-	local modJson = dpf.loadJson(modDir .. "/mod.json")
+function loader.loadModMetadata(modDir)
+	local modJson = loader.readModJson(modDir)
+	if not modJson then
+		return
+	end
 
 	local mod = {
 		path = modDir,
@@ -411,6 +422,35 @@ local function loadMod(mod)
 	return true
 end
 
+-- Recursively finds a directory containing mod.json and returns its path and data.
+function loader.findModFolder(currentDir)
+	for _, item in ipairs(love.filesystem.getDirectoryItems(currentDir)) do
+		local itemDir = currentDir .. "/" .. item
+		if love.filesystem.getInfo(itemDir, "directory") then
+			local modFolder, modData = loader.findModFolder(itemDir)
+			if modFolder then
+				return modFolder, modData
+			end
+		elseif item == "mod.json" then
+			local modData = loader.readModJson(currentDir)
+			if modData then
+				return currentDir, modData
+			end
+		end
+	end
+end
+
+-- Copies a mod folder into a target directory and removes the target on failure.
+function loader.copyModFolder(sourceDir, targetDir)
+	love.filesystem.createDirectory(targetDir)
+	local ok, err = pcall(helpers.recursiveFolderCopy, targetDir, sourceDir)
+	if not ok then
+		bbp.utils.deleteDirectory(targetDir)
+		return false, err
+	end
+	return true
+end
+
 local function reportLoadFailure(mod, phase, err)
 	local trace = tostring(err)
 	local summary = trace:match("^[^\n]*") or trace
@@ -431,29 +471,42 @@ local function reportLoadFailure(mod, phase, err)
 		main = "crashed while running main.lua",
 		metadata = "crashed while reading mod.json",
 		duplicate = "has a duplicate mod id",
+		archive = "could not be extracted from its zip",
+		archiveMove = "could not be moved to Mods/bbp-unzipped",
 	}
 	local problem = phaseText[phase] or ("crashed during " .. tostring(phase))
 
 	log(("Failed to load mod '%s' during %s (%s):\n%s"):format(
 		mod.id or mod.path or "unknown", phase, mod.path or "?", trace), "BBP")
 
+	local actionText
+	if mod.noDisable then
+		actionText = "Choose \"Open folder\" to remove it manually."
+	else
+		actionText = "Choose \"Disable\" to turn the mod off and restart automatically, or \"Open folder\" to remove it manually."
+	end
+
 	local message = ("Beatblock Plus could not load a mod, so the game will not launch.\n\n" ..
 		"Mod: %s\nProblem: %s\nError: %s\n\n" ..
-		"The full error was written to the log.\n" ..
-		"Choose \"Disable\" to turn the mod off and restart automatically, or \"Open folder\" to remove it manually."
-	):format(name, problem, summary)
+		"The full error was written to the log.\n%s"
+	):format(name, problem, summary, actionText)
 
-	local buttons = {
-		"Exit",
-		"Disable",
-		"Open folder",
-		escapebutton = 1,
-		enterbutton = 1,
-	}
+	local buttons = { "Exit" }
+	local disableIndex, openFolderIndex
+
+	if not mod.noDisable then
+		table.insert(buttons, "Disable")
+		disableIndex = #buttons
+	end
+
+	table.insert(buttons, "Open folder")
+	openFolderIndex = #buttons
+	buttons.escapebutton = 1
+	buttons.enterbutton = 1
 
 	local pressed = love.window.showMessageBox("Beatblock Plus - mod failed to load", message, buttons, "error", false)
 
-	if pressed == 2 then
+	if pressed == disableIndex then
 		loader.setModEnabled(mod, false)
 		if love.filesystem.getInfo(mod.path .. "/.lovelyignore", 'file') then
 			local restarted, restartErr = pcall(bbp.utils.restart)
@@ -463,13 +516,14 @@ local function reportLoadFailure(mod, phase, err)
 			log("Could not restart the game: " .. tostring(restartErr), "BBP")
 		end
 		log("Could not disable '" .. tostring(mod.id or mod.path) .. "' automatically.", "BBP")
-	elseif pressed == 3 then
+	elseif pressed == openFolderIndex then
 		love.system.openURL("file://" .. love.filesystem.getSaveDirectory() .. '/Mods')
 	end
 
 	love.event.quit()
 end
 
+-- Adds or replaces a mod and keeps the mods table sorted by name.
 function loader.addMod(mod)
 	for i = #loader.mods, 1, -1 do
 		if loader.mods[i].id == mod.id then
@@ -481,6 +535,113 @@ function loader.addMod(mod)
 	table.sort(loader.mods, function(a, b)
 		return a.name:lower() < b.name:lower()
 	end)
+end
+
+-- Collects the ids of installed folder mods by reading their mod.json files.
+local function getRegisteredModIds()
+	local ids = {}
+
+	for _, item in ipairs(love.filesystem.getDirectoryItems("Mods")) do
+		local path = "Mods/" .. item
+		if love.filesystem.getInfo(path, "directory") then
+			local ok, modData = pcall(loader.readModJson, path)
+			if ok and type(modData) == "table" and modData.id then
+				ids[modData.id] = path
+			end
+		end
+	end
+
+	return ids
+end
+
+-- Extracts a mod zip into Mods/<id>, archives it in Mods/bbp-unzipped, and skips it if the id or target exists.
+local function extractModZip(zipPath, ids)
+	local zipName = zipPath:match("[^/]+$")
+	local mountPoint = "bbp-zip-temp/" .. zipName
+	local mounted = false
+
+	local function fail(err, phase)
+		if mounted then
+			love.filesystem.unmount(zipPath)
+		end
+		reportLoadFailure({ name = zipName, path = zipPath, noDisable = true }, phase or "archive", err)
+		return false
+	end
+
+	if not love.filesystem.mount(zipPath, mountPoint) then
+		return fail("failed to mount '" .. zipPath .. "'")
+	end
+	mounted = true
+
+	local ok, modFolder, modData = pcall(loader.findModFolder, mountPoint)
+	if not ok then
+		return fail(modFolder)
+	end
+	if not modFolder then
+		return fail("no mod.json found in '" .. zipPath .. "'")
+	end
+	if type(modData) ~= "table" or not modData.id then
+		return fail(("'%s': missing mandatory field 'id'"):format(zipPath))
+	end
+
+	local id = modData.id
+	local target = "Mods/" .. id
+	local existing = ids[id]
+
+	if existing then
+		love.filesystem.unmount(zipPath)
+		reportLoadFailure({
+			id = id,
+			name = modData.name or id,
+			path = zipPath,
+			noDisable = true,
+		}, "duplicate", ("mod id '%s' is already used by '%s'"):format(id, existing))
+		return false
+	end
+
+	if love.filesystem.getInfo(target) then
+		return fail(("cannot extract '%s': target '%s' already exists"):format(zipPath, target))
+	end
+
+	local copied, copyErr = loader.copyModFolder(modFolder, target)
+	if not copied then
+		return fail(copyErr)
+	end
+
+	ids[id] = target
+	love.filesystem.unmount(zipPath)
+	mounted = false
+
+	local archivedPath = "Mods/bbp-unzipped/" .. zipName
+	love.filesystem.createDirectory("Mods/bbp-unzipped")
+	local zipData = love.filesystem.read(zipPath)
+	if not zipData or not love.filesystem.write(archivedPath, zipData) then
+		return fail("failed to move '" .. zipPath .. "' to '" .. archivedPath .. "'", "archiveMove")
+	end
+
+	if not love.filesystem.remove(zipPath) then
+		return fail("failed to remove '" .. zipPath .. "' after archiving it", "archiveMove")
+	end
+
+	return true
+end
+
+-- Extracts all root-level mod zips in the Mods directory and reports whether any were extracted.
+local function extractModZips()
+	local ids = getRegisteredModIds()
+	local extractedAny = false
+
+	for _, item in ipairs(love.filesystem.getDirectoryItems("Mods")) do
+		local path = "Mods/" .. item
+		if item:lower():match("%.zip$") and love.filesystem.getInfo(path, "file") then
+			if not extractModZip(path, ids) then
+				return false
+			end
+			extractedAny = true
+		end
+	end
+
+	return true, extractedAny
 end
 
 function loader.loadMods() -- loads mod data, assets, mod icons etc.
@@ -495,6 +656,16 @@ function loader.loadMods() -- loads mod data, assets, mod icons etc.
 	if not success then
 		error("BBP failed to find the Mods directory.")
 		return
+	end
+
+	local ok, extractedZips = extractModZips()
+	if not ok then
+		return false
+	end
+	if extractedZips then
+		log("Extracted zipped mods. Restarting to load them.", "BBP")
+		bbp.utils.restart()
+		return false
 	end
 
 	for _, modDir in ipairs(love.filesystem.getDirectoryItems(modsPath)) do

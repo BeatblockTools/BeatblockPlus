@@ -174,9 +174,16 @@ function st:try_install_mod(actions)
 	end
 
 	-- no more conflicts. clean install now
-	love.filesystem.createDirectory(modPath)
-	helpers.recursiveFolderCopy(modPath, self.installable_mod.mountedPath)
+	local copied, copyErr = bbp.loader.copyModFolder(self.installable_mod.mountedPath, modPath)
 	love.filesystem.unmount(self.installable_mod.droppedPath)
+
+	if not copied then
+		self.installable_mod = nil
+		self.config_temp_copy = nil
+		log("Failed to copy mod files to '" .. modPath .. "': " .. tostring(copyErr), "BBP")
+		openPopup("error: failed to install mod", { path = modPath, err = copyErr })
+		return
+	end
 
 	if actions.update then
 		dpf.saveJson(modPath .. "/config.json", self.config_temp_copy)
@@ -195,25 +202,10 @@ function st:try_install_mod(actions)
 	end
 end
 
--- look for mod.json and return parent folder path and mod.json data
-local function findModFolder(currentDir)
-	for _, item in ipairs(love.filesystem.getDirectoryItems(currentDir)) do
-		local itemDir = currentDir .. "/" .. item
-		if love.filesystem.getInfo(itemDir, "directory") then
-			local modFolder, modData = findModFolder(itemDir)
-			if modFolder then
-				return modFolder, modData
-			end
-		elseif item == "mod.json" then
-			return currentDir, dpf.loadJson(itemDir)
-		end
-	end
-end
-
 function st:handleDroppedMod(path)
 	print("dropped path:",path)
 	if love.filesystem.mount(path, "draganddrop") then
-		local mountedPath, modData = findModFolder("draganddrop")
+		local mountedPath, modData = bbp.loader.findModFolder("draganddrop")
 		love.filesystem.unmount(path)
 
 		if not mountedPath then
@@ -440,6 +432,12 @@ st:setFgDraw(function(self)
 
 		if beginPopup("error: failed to mount") then
 			defaultPopupBody("Failed to mount previously valid directory:\n" .. self.popupData.path .. "\n\nMaybe it was moved?")
+			endPopup()
+		end
+
+		if beginPopup("error: failed to install mod") then
+			defaultPopupBody("Failed to copy the mod files to:\n" .. self.popupData.path ..
+					"\n\n" .. tostring(self.popupData.err))
 			endPopup()
 		end
 
