@@ -35,7 +35,7 @@ local function beginPopup(title, windowWidth, windowHeight)
 	if imgui.BeginPopupModal(title, nil, popupFlags) then
 		local popup_size = imgui.GetWindowSize()
 		imgui.SetWindowPos_Vec2(imgui.ImVec2_Float((windowWidth - popup_size.x) / 2, (windowHeight - popup_size.y) / 2))
-		if imgui.IsKeyChordPressed(655) and not imgui.IsWindowHovered() then
+		if imgui.IsKeyChordPressed(imgui.ImGuiKey_MouseLeft) and not imgui.IsWindowHovered() then
 			imgui.CloseCurrentPopup()
 		end
 		return true
@@ -374,7 +374,8 @@ local function modListChanged()
 end
 
 local function drawHeader()
-	imgui.SetWindowFontScale(2)
+	local fontSize = imgui.GetFontSize()
+	imgui.PushFont(nil, fontSize * 2)
 	local style = imgui.GetStyle()
 	local nextText = "To install a mod, drag and drop the zip file into this menu"
 	local nextPos = imgui.GetContentRegionAvail().x - imgui.CalcTextSize(nextText).x + style.ItemSpacing.x
@@ -382,14 +383,14 @@ local function drawHeader()
 	imgui.Text("Mods: " .. tostring(countEnabledMods()) .. " / " .. tostring(countMods()))
 	imgui.SameLine(nextPos)
 	imgui.Text(nextText)
-	imgui.SetWindowFontScale(1)
+	imgui.PopFont()
 	imgui.Separator()
 
 	return imgui.GetContentRegionAvail().y - imgui.GetFontSize() - 3 * style.ItemSpacing.y - 2 * style.FramePadding.y
 end
 
 local function drawModBox(self, mod, imageSizeX, imageSizeY)
-	local childFlags = imgui.ImGuiChildFlags_Border + imgui.ImGuiChildFlags_AutoResizeY;
+	local childFlags = imgui.ImGuiChildFlags_Borders + imgui.ImGuiChildFlags_AutoResizeY;
 	if imgui.BeginChild_Str("child_mod_" .. mod.id, nil, childFlags) then -- mod box: size undefined to fit table size below
 		if imgui.BeginTable("table_mod_" .. mod.id, 2, imgui.ImGuiTableFlags_BordersInnerV) then
 			imgui.TableSetupColumn("", imgui.ImGuiTableColumnFlags_WidthFixed)
@@ -398,7 +399,7 @@ local function drawModBox(self, mod, imageSizeX, imageSizeY)
 
 			-- mod icon
 			local modIcon = mod.icon or sprites.bbp.missing
-			imgui.Image(modIcon, imgui.ImVec2_Float(imageSizeX, imageSizeY))
+			imgui.Image(imgui.love.TextureRef(modIcon), imgui.ImVec2_Float(imageSizeX, imageSizeY))
 
 			imgui.TableNextColumn()
 

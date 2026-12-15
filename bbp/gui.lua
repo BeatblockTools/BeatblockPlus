@@ -1,6 +1,7 @@
 local gui = {}
 
 local _imguiFonts = {}
+local _imguiFontSizes = {}
 local _feedbackTimers = {}
 
 -- imgui Button with a temporary feedback text.
@@ -35,12 +36,9 @@ function gui.registerFont(id, fontPath, fontSize)
 	config.FontDataOwnedByAtlas = false
 	config.Name = id
 
-	imgui.EndFrame()
 	local content, size = love.filesystem.read(fontPath)
-	_imguiFonts[id] = imio.Fonts:AddFontFromMemoryTTF(ffi.cast('void*', content), size, fontSize, config)
-
-	imgui.love.BuildFontAtlas()
-	imgui.NewFrame()
+	_imguiFonts[id] = imgui.ImFontAtlas.AddFontFromMemoryTTF(imio.Fonts, ffi.cast('void*', content), size, nil, config)
+	_imguiFontSizes[id] = fontSize
 	return _imguiFonts[id]
 end
 
@@ -61,7 +59,7 @@ end
 -- Make sure to call bbp.gui.popStyle() after you are done!
 function gui.pushStyle()
 	local font = gui.getFont('disco') or registerGameFont()
-	imgui.PushFont(font)
+	imgui.PushFont(font, _imguiFontSizes.disco or 16)
 
 	imgui.PushStyleVar_Float(imgui.ImGuiStyleVar_FrameBorderSize,    1.0)
 	imgui.PushStyleVar_Float(imgui.ImGuiStyleVar_Alpha,              1.0)
@@ -143,7 +141,7 @@ function gui.pushStyle()
 	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_TextLink,                  imgui.ImVec4_Float(0.26, 0.59, 0.98, 1.00))
 	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_TextSelectedBg,            imgui.ImVec4_Float(0.82, 0.82, 0.82, 1.00))
 	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_DragDropTarget,            imgui.ImVec4_Float(0.82, 0.82, 0.82, 1.00))
-	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_NavHighlight,              imgui.ImVec4_Float(0.82, 0.82, 0.82, 1.00))
+	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_NavCursor,                 imgui.ImVec4_Float(0.82, 0.82, 0.82, 1.00))
 	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_NavWindowingHighlight,     imgui.ImVec4_Float(0.70, 0.70, 0.70, 0.70))
 	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_NavWindowingDimBg,         imgui.ImVec4_Float(0.20, 0.20, 0.20, 0.20))
 	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_ModalWindowDimBg,          imgui.ImVec4_Float(0.20, 0.20, 0.20, 0.35))
