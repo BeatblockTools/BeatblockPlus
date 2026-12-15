@@ -25,9 +25,8 @@ inspectVar = inspectVar or require "lib.inspect"
 if not (bbp and bbp.utils and bbp.utils.getModList) then
 	bbp = {
 		utils = {
-			getModList = function()
-				return "Game crashed before mods could load"
-			end
+			getModList = function() return "Game crashed before mods could load" end,
+			getLovelyInjectorWarnings = function() return "unknown" end,
 		}
 	}
 end

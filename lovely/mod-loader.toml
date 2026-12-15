@@ -59,7 +59,9 @@ target = "main.lua"
 pattern = "cs = bs.load(project.initState)"
 position = "before"
 payload = '''
-bbp.loader.loadMods()
+if not bbp.loader.loadMods() then
+	return
+end
 bbp.loader.deleteOldLogs()
 '''
 match_indent = true

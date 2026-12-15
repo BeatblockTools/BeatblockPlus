@@ -15,12 +15,13 @@ match_indent = true
 # mods aren't registered yet so we do an ugly workaround
 [[patches]]
 [patches.pattern]
-target = "obj/GameManager.lua"
+target = "obj/Event.lua"
 pattern = "findFiles('levelformat/events')"
 position = "after"
 payload = '''
-for _, modFolder in ipairs(love.filesystem.getDirectoryItems("Mods")) do
-	local modPath = "Mods/" .. modFolder
+local modsPath = bbp.utils.getModDir()
+for _, modFolder in ipairs(love.filesystem.getDirectoryItems(modsPath)) do
+	local modPath = modsPath .. "/" .. modFolder
 	if love.filesystem.getInfo(modPath, 'directory') then
 		local nolovelyignore = love.filesystem.getInfo(modPath .. "/.nolovelyignore", 'file')
 		local eventsPath = modPath .. "/events/"

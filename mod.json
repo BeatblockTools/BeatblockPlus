@@ -3,7 +3,7 @@
 	"name": "Beatblock Plus",
 	"author": "BeatblockTools",
 	"description": "Mod loader for Beatblock",
-	"version": "2.2.0",
+	"version": "2.3.0",
 	"config": {
 		"lightMode": true,
 		"delete": {

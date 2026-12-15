@@ -1,6 +1,33 @@
 local gui = {}
 
 local _imguiFonts = {}
+local _imguiFontSizes = {}
+local _feedbackTimers = {}
+
+-- imgui Button with a temporary feedback text.
+-- we recommend the label to be "label##modname", to make
+-- its ID unique from all other feedback buttons
+function gui.feedbackButton(label, feedbackText, duration, sameLine)
+	assert(label, "missing button label")
+	feedbackText = feedbackText or "clicked!"
+	duration = duration or 1
+	sameLine = sameLine or true
+	local clicked = false
+	if imgui.Button(label) then
+		clicked = true
+		_feedbackTimers[label] = love.timer.getTime()
+	end
+
+	if _feedbackTimers[label] then
+		if sameLine then imgui.SameLine() end
+		imgui.Text(feedbackText)
+		if love.timer.getTime() - _feedbackTimers[label] > duration then
+			_feedbackTimers[label] = nil
+		end
+	end
+
+	return clicked
+end
 
 -- Registers a new ImGui font
 function gui.registerFont(id, fontPath, fontSize)
@@ -9,12 +36,9 @@ function gui.registerFont(id, fontPath, fontSize)
 	config.FontDataOwnedByAtlas = false
 	config.Name = id
 
-	imgui.EndFrame()
 	local content, size = love.filesystem.read(fontPath)
-	_imguiFonts[id] = imio.Fonts:AddFontFromMemoryTTF(ffi.cast('void*', content), size, fontSize, config)
-
-	imgui.love.BuildFontAtlas()
-	imgui.NewFrame()
+	_imguiFonts[id] = imgui.ImFontAtlas.AddFontFromMemoryTTF(imio.Fonts, ffi.cast('void*', content), size, nil, config)
+	_imguiFontSizes[id] = fontSize
 	return _imguiFonts[id]
 end
 
@@ -35,7 +59,7 @@ end
 -- Make sure to call bbp.gui.popStyle() after you are done!
 function gui.pushStyle()
 	local font = gui.getFont('disco') or registerGameFont()
-	imgui.PushFont(font)
+	imgui.PushFont(font, _imguiFontSizes.disco or 16)
 
 	imgui.PushStyleVar_Float(imgui.ImGuiStyleVar_FrameBorderSize,    1.0)
 	imgui.PushStyleVar_Float(imgui.ImGuiStyleVar_Alpha,              1.0)
@@ -117,7 +141,7 @@ function gui.pushStyle()
 	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_TextLink,                  imgui.ImVec4_Float(0.26, 0.59, 0.98, 1.00))
 	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_TextSelectedBg,            imgui.ImVec4_Float(0.82, 0.82, 0.82, 1.00))
 	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_DragDropTarget,            imgui.ImVec4_Float(0.82, 0.82, 0.82, 1.00))
-	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_NavHighlight,              imgui.ImVec4_Float(0.82, 0.82, 0.82, 1.00))
+	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_NavCursor,                 imgui.ImVec4_Float(0.82, 0.82, 0.82, 1.00))
 	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_NavWindowingHighlight,     imgui.ImVec4_Float(0.70, 0.70, 0.70, 0.70))
 	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_NavWindowingDimBg,         imgui.ImVec4_Float(0.20, 0.20, 0.20, 0.20))
 	imgui.PushStyleColor_Vec4(imgui.ImGuiCol_ModalWindowDimBg,          imgui.ImVec4_Float(0.20, 0.20, 0.20, 0.35))
