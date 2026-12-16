@@ -1,5 +1,11 @@
 local loader = {}
 
+function loader.mountModsDir()
+	if not love.filesystem.getInfo("Mods", "directory") then
+		love.filesystem.mountFullPath(lovely.mod_dir, "Mods", "readwrite")
+	end
+end
+
 loader.mods = setmetatable({}, {
 	__index = function(mods, id)
 		for _, mod in ipairs(mods) do
@@ -153,7 +159,7 @@ function loader.deleteOldLogs()
 	end
 
 	if bbpConfig.delete.lovelylog then
-		deleteHere(bbp.utils.getModDir() .. "/lovely/log", bbpConfig.keep.lovelylog)
+		deleteHere("Mods/lovely/log", bbpConfig.keep.lovelylog)
 	end
 
 	local duration = love.timer.getTime() - start
@@ -534,7 +540,7 @@ end
 -- Collects the ids of installed folder mods by reading their mod.json files.
 local function getRegisteredModIds()
 	local ids = {}
-	local modsPath = bbp.utils.getModDir()
+	local modsPath = "Mods"
 
 	for _, item in ipairs(love.filesystem.getDirectoryItems(modsPath)) do
 		local path = modsPath .. "/" .. item
@@ -553,7 +559,7 @@ end
 local function extractModZip(zipPath, ids)
 	local zipName = zipPath:match("[^/]+$")
 	local mountPoint = "bbp-zip-temp/" .. zipName
-	local modsPath = bbp.utils.getModDir()
+	local modsPath = "Mods"
 	local mounted = false
 
 	local function fail(err, phase)
@@ -625,7 +631,7 @@ end
 -- Extracts all root-level mod zips in the Mods directory and reports whether any were extracted.
 local function extractModZips()
 	local ids = getRegisteredModIds()
-	local modsPath = bbp.utils.getModDir()
+	local modsPath = "Mods"
 	local extractedAny = false
 
 	for _, item in ipairs(love.filesystem.getDirectoryItems(modsPath)) do
@@ -642,12 +648,13 @@ local function extractModZips()
 end
 
 function loader.loadMods() -- loads mod data, assets, mod icons etc.
+	loader.mountModsDir()
 	loader.activeMods = {}
 
 	-- TODO: remove this later due to deprecation
 	mods = loader.mods
 
-	local modsPath = bbp.utils.getModDir()
+	local modsPath = "Mods"
 	local success = love.filesystem.getInfo(modsPath, 'directory')
 
 	if not success then

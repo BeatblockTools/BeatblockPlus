@@ -559,7 +559,7 @@ function st:try_install_mod(actions)
 	if bbp.mods[modData.id] then
 		modPath = bbp.mods[modData.id].path
 	else
-		modPath = bbp.utils.getModDir() .. "/" .. modData.id
+		modPath = "Mods/" .. modData.id
 	end
 
 	if actions.update then

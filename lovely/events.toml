@@ -19,7 +19,8 @@ target = "obj/Event.lua"
 pattern = "findFiles('levelformat/events')"
 position = "after"
 payload = '''
-local modsPath = bbp.utils.getModDir()
+bbp.loader.mountModsDir()
+local modsPath = "Mods"
 for _, modFolder in ipairs(love.filesystem.getDirectoryItems(modsPath)) do
 	local modPath = modsPath .. "/" .. modFolder
 	if love.filesystem.getInfo(modPath, 'directory') then

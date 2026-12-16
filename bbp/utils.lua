@@ -1,15 +1,5 @@
 local utils = {}
 
--- Returns the mod directory as a LOVE path
-function utils.getModDir()
-	local modDir = lovely.mod_dir:gsub("\\", "/")
-	local saveDir = love.filesystem.getSaveDirectory():gsub("\\", "/")
-	if modDir:sub(1, #saveDir + 1) == saveDir .. "/" then
-		return modDir:sub(#saveDir + 2)
-	end
-	return modDir
-end
-
 -- Prints a table
 function utils.printTable(table, title, indent)
 	if title then
@@ -157,7 +147,7 @@ end
 
 -- Finds all lovely injector warning messages in the most recent log file
 function utils.getLovelyInjectorWarnings()
-	local lovelyLogsPath = utils.getModDir() .. "/lovely/log"
+	local lovelyLogsPath = "Mods/lovely/log"
 
 	-- get the newest log file
 	local logPath = nil
